@@ -3,22 +3,30 @@
 
 职责
     对一个已载入的可信 .blend（或 --demo 现场生成的原创小样）逐帧输出可见边线，
-    附带“输出帧 ↔ 源帧 ↔ 相机/镜头”对照表，并可选用外部 FFmpeg 合成 MP4。
+    附带“输出帧 ↔ 源帧 ↔ 相机/镜头”对照表，并可选用外部 FFmpeg 合成 MP4、
+    用 --review-srt 另存一份只含帧号的审片字幕。
+
+运行位置
+    在用户自己的项目根目录运行，--out 指向项目内的新目录，不要写进技能目录。
+    下面的脚本路径以技能装在项目的 .agents/skills 为例，装在别处时换成实际路径。
 
 用法一，没有工程，生成并预演原创小样
     blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
-        --python scripts/line_preview.py -- --demo --out preview-demo --mp4
+        --python .agents/skills/blender-location-film/scripts/line_preview.py -- \
+        --demo --out previews/demo --mp4
 
-用法二，预演已有工程的一段。工程写在 Blender 自己的参数里，-- 之后只放本工具的参数
-    blender -b --factory-startup --disable-autoexec shot.blend --python-exit-code 1 \
-        --python scripts/line_preview.py -- --out preview-v01 --start 120 --end 180 --mp4
+用法二，预演已有工程的一段。可信工程的路径必须写在 --disable-autoexec 之后、--python 之前，
+-- 之后只放本工具的参数
+    blender -b --factory-startup --disable-autoexec scenes/shot.blend --python-exit-code 1 \
+        --python .agents/skills/blender-location-film/scripts/line_preview.py -- \
+        --out previews/shot-v01 --start 120 --end 180 --mp4
 
 主要流程
     1. 确认在后台运行，否则什么都不做就返回；
     2. 校验启动方式、参数、场景、视图层、帧段、相机、FFmpeg，全部通过才建目录；
     3. 仅在内存中把场景改成“1 采样、0 反弹”的 Cycles CPU 数据渲染，不保存回原文件；
     4. 每帧输出深度/法线/物体编号/材质编号，用 numpy 找出不连续处并画成黑线；
-    5. 写 PNG、frames.csv，可选合成并核对 MP4；
+    5. 写 PNG、frames.csv，可选合成并核对 MP4，可选写审片字幕；
     6. 汇总先写临时名，落盘后改名为 preview.json，最后移除 INCOMPLETE 标记。
 
 异常约定
@@ -28,6 +36,7 @@
 
 限制
     线稿来自真实几何的首个可见表面，但不含贴图、透明、景深、运动模糊与光影；
+    一次只画一个视图层，不代表多层合成后的画面；
     它能帮助判断遮挡，不能代替人工在成片画面里复核遮挡。详见 references/preview.md。
 """
 
@@ -59,6 +68,9 @@ CROWDED_INK = 0.35       # 局部平均墨色超过此值时按比例减淡，�
 BLANK_COVERAGE = 1e-4    # 着墨比例低于此值视为空白帧
 DENSE_COVERAGE = 0.5     # 着墨比例高于此值视为线条糊成一片
 FRAME_PATTERN = "line_%06d.png"
+REVIEW_SRT = "review-frames.srt"
+REVIEW_SRT_PARTIAL = "review-frames.partial.srt"
+LOCALIZE_ADVICE = "请在工程副本中把相关链接数据本地化后重试，或改用手工视口预演"
 
 # 数据通道名在不同 Blender 版本里有新旧两套写法，这里统一成内部名称。
 PASS_NAMES = {
@@ -100,11 +112,13 @@ def parse_args(argv):
     parser.add_argument("--width", type=int, default=640, help="输出宽度，偶数，默认 640")
     parser.add_argument("--mp4", action="store_true", help="用外部 FFmpeg 合成 H.264 yuv420p MP4")
     parser.add_argument("--scene", help="场景名，默认取文件保存时的当前场景")
-    parser.add_argument("--view-layer", help="视图层名，默认取第一个启用的视图层")
+    parser.add_argument("--view-layer", help="只预演这一个视图层，不做多层合成；默认取第一个启用的视图层")
     parser.add_argument("--crease-angle", type=float, default=25.0,
                         help="相邻表面夹角超过多少度画折线，默认 25；有机曲面太乱可调大")
     parser.add_argument("--keep-materials", action="store_true",
                         help="保留原材质以识别镂空透明，会加载贴图，可能明显变慢")
+    parser.add_argument("--review-srt", action="store_true",
+                        help=f"另存只含输出帧号与源帧号的审片字幕 {REVIEW_SRT}，不改动 MP4 画面")
     return parser.parse_args(argv)
 
 
@@ -122,7 +136,7 @@ def check_launch(args, blender_argv):
     if args.demo and bpy.data.filepath:
         raise PreviewError("--demo 只生成原创小样，不能同时载入 .blend；请二选一")
     if not args.demo and not bpy.data.filepath:
-        raise PreviewError("没有载入 .blend（路径错误也会如此）；想看示例请显式加 --demo")
+        raise PreviewError("没有载入 .blend，可能是路径错误，或把它写在了 --python 之后；想看示例请显式加 --demo")
     if not 64 <= args.width <= MAX_WIDTH or args.width % 2:
         raise PreviewError(f"--width 必须是 64 到 {MAX_WIDTH} 之间的偶数，当前为 {args.width}")
     if not 1.0 <= args.crease_angle <= 179.0:
@@ -155,10 +169,9 @@ def pick_scene(args, warnings):
             raise PreviewError(f"没有名为“{args.view_layer}”的视图层；现有：{[v.name for v in scene.view_layers]}")
     elif enabled:
         layer = enabled[0]
-        if len(enabled) > 1:
-            warnings.append(f"场景有 {len(enabled)} 个启用的视图层，只预演“{layer.name}”，不做合成")
     else:
         raise PreviewError("场景没有启用用于渲染的视图层；可用 --view-layer 指定")
+    warnings += describe_layers(scene, layer)
 
     start = scene.frame_start if args.start is None else args.start
     end = scene.frame_end if args.end is None else args.end
@@ -179,6 +192,30 @@ def pick_scene(args, warnings):
     scene.frame_set(start)
     active_camera(scene, start)
     return scene, layer, start, end
+
+
+def describe_layers(scene, layer):
+    """说明只画一个视图层与正式渲染的差别，返回警告文字列表。
+
+    只读，必须在 prepare_scene 关闭其他视图层之前调用。“渲染单个图层”只对界面渲染有效，
+    命令行渲染会忽略它并输出全部启用的图层，所以两种正式渲染的结果可能不同，需要写明。
+    """
+    enabled = [item for item in scene.view_layers if item.use]
+    others = [item.name for item in enabled if item != layer]
+    notes = []
+    if not layer.use:
+        notes.append(f"视图层“{layer.name}”在原工程中没有启用，命令行渲染不会输出它，这里仅按指定单独预演")
+    if others:
+        notes.append(f"只预演视图层“{layer.name}”，另有 {len(others)} 个启用的视图层没有画出 {others}，"
+                     "结果不代表多层合成后的画面")
+
+    # 其他场景的当前视图层无从得知，记为 None，此时只要有多个图层就提示。
+    active = bpy.context.view_layer if scene == bpy.context.scene else None
+    if scene.render.use_single_layer and len(scene.view_layers) > 1 and enabled != [active]:
+        shown = f"当前视图层“{active.name}”" if active else "该场景的当前视图层"
+        notes.append(f"原工程开启了“渲染单个图层”，在界面中渲染只输出{shown}，命令行渲染则忽略此项并输出全部启用的图层；"
+                     f"预演不采用此开关，固定只画“{layer.name}”")
+    return notes
 
 
 def describe_overrides(scene):
@@ -246,6 +283,21 @@ def frame_rate(render):
 
 # ---------------------------------------------------------------- 场景的内存内改写
 
+def assign(block, owner, name, value):
+    """改写数据块的一个属性并读回确认。block 用于报错时指明是哪个数据块，owner 是属性所在的结构。
+
+    链接数据在内存中通常可以改写，但这不是接口承诺。写不进去时编号会缺失、线条会悄悄变少，
+    因此必须立即报错，不能带着错误的数据继续。
+    """
+    try:
+        setattr(owner, name, value)
+        written = getattr(owner, name) == value
+    except (AttributeError, TypeError, RuntimeError):
+        written = False
+    if not written:
+        raise PreviewError(f"无法改写“{block.name}”的 {name}，{LOCALIZE_ADVICE}")
+
+
 def prepare_scene(scene, layer, size, keep_materials, warnings):
     """把场景切换为只输出数据通道的廉价渲染。仅改内存，调用方绝不能再保存文件。
 
@@ -301,19 +353,22 @@ def prepare_scene(scene, layer, size, keep_materials, warnings):
     layer.use_pass_object_index = layer.use_pass_material_index = True
 
     for camera in bpy.data.cameras:
-        camera.dof.use_dof = False
+        assign(camera, camera.dof, "use_dof", False)
     strokes = 0
     for index, obj in enumerate(bpy.data.objects):
-        obj.pass_index = index % 32767 + 1        # 0 留给天空
+        assign(obj, obj, "pass_index", index % 32767 + 1)   # 0 留给天空
         if obj.type in {"GPENCIL", "GREASEPENCIL"}:
-            obj.hide_render = True                # 油彩笔需要显卡上下文，且不产生深度
+            assign(obj, obj, "hide_render", True)  # 油彩笔需要显卡上下文，且不产生深度
             strokes += 1
     if strokes:
         warnings.append(f"已忽略 {strokes} 个油彩笔物体，它们不会出现在线稿中")
     for index, material in enumerate(bpy.data.materials):
-        material.pass_index = index % 32767 + 1
+        assign(material, material, "pass_index", index % 32767 + 1)
         if not keep_materials and material.node_tree and not material.is_grease_pencil:
-            flatten_material(material.node_tree)
+            try:
+                flatten_material(material.node_tree)
+            except (AttributeError, TypeError, RuntimeError) as error:
+                raise PreviewError(f"无法简化材质“{material.name}”，{LOCALIZE_ADVICE}") from error
 
 
 def flatten_material(tree):
@@ -346,7 +401,14 @@ def render_passes(scene, path, size):
         raise PreviewError(f"第 {scene.frame_current} 帧的渲染被中断")
     if not target.is_file():
         raise PreviewError(f"第 {scene.frame_current} 帧没有产生数据文件，请检查磁盘空间与权限")
-    return read_passes(target, (size[0] * SUPERSAMPLE, size[1] * SUPERSAMPLE))
+    passes = read_passes(target, (size[0] * SUPERSAMPLE, size[1] * SUPERSAMPLE))
+
+    # 画面里有表面，编号或法线却整幅为 0，说明通道没有真正输出；继续画只会得到缺线的图。
+    hit = passes["depth"] < MISS_DEPTH
+    for key, label in (("object", "物体编号"), ("normal", "法线")):
+        if hit.any() and not passes[key][hit].any():
+            raise PreviewError(f"第 {scene.frame_current} 帧的{label}通道没有数据，{LOCALIZE_ADVICE}")
+    return passes
 
 
 def read_passes(path, size):
@@ -402,7 +464,7 @@ def read_passes(path, size):
         return {"depth": found["depth"], "object": found["object"],
                 "material": found["material"], "normal": normal}
     except KeyError as error:
-        raise PreviewError(f"缺少数据通道 {error}；现有：{channels}") from error
+        raise PreviewError(f"缺少数据通道 {error}，现有 {channels}。可能是未适配的 Blender 版本，请改用手工视口预演") from error
 
 
 # ---------------------------------------------------------------- 由数据通道求线
@@ -593,6 +655,56 @@ def encode_mp4(ffmpeg, out, rate, total, size):
     return info
 
 
+def write_new(path, text):
+    """新建文本文件并落盘，同名文件已存在则报错且不碰它。
+
+    写到一半失败时删掉自己留下的残片再抛出，避免看起来像完整文件。
+    """
+    stream = open(path, "x", encoding="utf-8", newline="\n")   # 在 try 之外打开，已有文件不会被下面误删
+    try:
+        with stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except OSError:
+        path.unlink(missing_ok=True)
+        raise
+
+
+def srt_edges(total, rate):
+    """计算审片字幕的时间边界，返回 total + 1 个整数毫秒，第 n 帧占用第 n-1 到第 n 个边界。
+
+    输入为总帧数和精确帧率分数。每个边界都从首帧 0 直接换算，误差不会逐帧累积，
+    相邻两条共用同一边界，中间没有空隙。统一向下取整，使编号不晚于画面。
+    24 fps 的第 2 帧在 41.667 毫秒出现，若四舍五入成 42，这一帧仍会显示上一帧的编号。
+    SRT 只能精确到毫秒，每帧短于 1 毫秒会出现零长度字幕，满 100 小时则写不进时间码，
+    这两种情况抛 PreviewError，不输出近似结果。
+    """
+    if rate > 1000:
+        raise PreviewError(f"帧率 {rate} 高于每秒 1000 帧，SRT 的毫秒时间码无法逐帧表达，请去掉 --review-srt")
+    edges = [number * 1000 * rate.denominator // rate.numerator for number in range(total + 1)]
+    if edges[-1] >= 100 * 3600 * 1000:
+        raise PreviewError("片长达到 100 小时，超出 SRT 时间码范围，请去掉 --review-srt 或缩短帧段")
+    return edges
+
+
+def write_review_srt(path, start, total, rate):
+    """写出审片字幕，每帧一条，内容固定为“F 输出帧号 / SRC 源帧号”。
+
+    输入为新文件路径、起始源帧、总帧数、精确帧率。编号与 frames.csv 的 output_frame、source_frame 一致。
+    只写数字，不写相机名、场景名等来自工程的文字，避免私人信息或特殊字符进入字幕。
+    """
+    def stamp(value):
+        """毫秒整数转为 SRT 时间码 时:分:秒,毫秒。"""
+        minutes, rest = divmod(value, 60000)
+        return f"{minutes // 60:02d}:{minutes % 60:02d}:{rest // 1000:02d},{rest % 1000:03d}"
+
+    edges = srt_edges(total, rate)
+    write_new(path, "\n".join(
+        f"{number}\n{stamp(edges[number - 1])} --> {stamp(edges[number])}\nF {number} / SRC {start + number - 1}\n"
+        for number in range(1, total + 1)))
+
+
 def finish(out, marker, summary):
     """收尾的唯一出口，顺序不可调换：汇总写临时名并落盘 → 各文件改成正式名 → 移除标记。
 
@@ -600,16 +712,11 @@ def finish(out, marker, summary):
     任何一步失败都会抛出 OSError，此时标记仍在，即使正式文件已经就位也按未完成处理。
     """
     partial = out / "preview.partial.json"
-    try:
-        with open(partial, "x", encoding="utf-8") as stream:
-            json.dump(summary, stream, ensure_ascii=False, indent=2)
-            stream.flush()
-            os.fsync(stream.fileno())
-    except OSError:
-        partial.unlink(missing_ok=True)           # 写了一半的汇总没有价值，留着反而误导
-        raise
+    write_new(partial, json.dumps(summary, ensure_ascii=False, indent=2))
     if summary["mp4"]:
         os.rename(out / "preview.partial.mp4", out / summary["mp4"]["file"])
+    if summary["review_srt"]:
+        os.rename(out / REVIEW_SRT_PARTIAL, out / summary["review_srt"])
     os.rename(partial, out / "preview.json")
     marker.unlink()
 
@@ -633,6 +740,8 @@ def run(argv):
     scene, layer, start, end = pick_scene(args, warnings)
     size = output_size(scene.render, args.width)
     rate = frame_rate(scene.render)
+    if args.review_srt:
+        srt_edges(end - start + 1, rate)          # 建目录之前先确认时间码能表达，不行就在这里报错
     source = {"file": "demo.blend" if args.demo else os.path.basename(bpy.data.filepath),
               "scene": scene.name, "view_layer": layer.name, "demo": args.demo}
 
@@ -658,6 +767,8 @@ def produce(args, ffmpeg, out, scene, layer, start, end, size, rate, source, war
     report = render_frames(scene, layer, start, end, size, args.crease_angle, out, rate)
     total = end - start + 1
     video = encode_mp4(ffmpeg, out, rate, total, size) if ffmpeg else None
+    if args.review_srt:
+        write_review_srt(out / REVIEW_SRT_PARTIAL, start, total, rate)
 
     if report["blank"]:
         warnings.append(f"有 {len(report['blank'])} 帧几乎没有边线，可能穿模或贴近纯平面，需人工查看")
@@ -669,6 +780,7 @@ def produce(args, ffmpeg, out, scene, layer, start, end, size, rate, source, war
                "start": start, "end": end, "frames": total, "fps": f"{rate.numerator}/{rate.denominator}",
                "width": size[0], "height": size[1], "crease_angle": args.crease_angle,
                "keep_materials": args.keep_materials, "mp4": video,
+               "review_srt": REVIEW_SRT if args.review_srt else None,
                "blank_frames": report["blank"], "dense_frames": report["dense"],
                "camera_cuts": report["cuts"], "warnings": warnings}
     for text in warnings:

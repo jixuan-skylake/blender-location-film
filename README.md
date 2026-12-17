@@ -12,34 +12,36 @@ Use this skill to reconstruct a place in Blender and plan a film through it. Pre
 
 ## 直接试一次 · Quick start
 
-在解压后含 `SKILL.md` 的目录打开终端。先查看脚本，只用可信的文件。样例与工具可在本机运行，无需注册云账号。
+把 `blender-location-film` 文件夹解压到项目中。在**项目根目录**打开终端，确认能看到 `blender-location-film/SKILL.md`。先查看脚本，只用可信的文件。样例与工具可在本机运行，无需注册云账号。
 
 - 使用带 Cycles 的 Blender，核验过的版本为 5.3.0。找不到 `blender` 时，将它换成带引号的可执行文件完整路径。macOS 常见路径为 `"/Applications/Blender.app/Contents/MacOS/Blender"`。
 - 合成 MP4 需要带 libx264 的 FFmpeg。让 `ffmpeg` 和 `ffprobe` 在同一终端可用，后者用于复核影片。只出线稿序列可以去掉 `--mp4`。
-- 下面的相对路径用于单独解压的副本。若已装进宿主目录，在项目下工作，把 `--python` 后的脚本路径改成实际位置。`--out` 始终指向项目中尚未创建的新目录，避免覆盖前一版。
+- 如果已按下文安装到宿主目录，把 `--python` 后的脚本路径改成实际位置，例如 `.agents/skills/blender-location-film/scripts/line_preview.py`。`--out` 始终指向项目中尚未创建的新目录，避免覆盖前一版。
 
 **只看遮挡 · Quick check**
 
-先用 12 帧验证安装。打开输出的 `frames` 文件夹，看砌石边缘怎样向左移，窗户怎样从右边露出。这里的 1–12 张对应源帧 149–160。这半秒适合确认遮挡范围，判断全程节奏请看下一段。
+先用 12 帧验证安装。打开输出的 `frames` 文件夹，看砌石边缘怎样向左移，窗户怎样从右边露出。这里的 1–12 张对应源帧 149–160。这半秒适合看门柱边缘。要判断遮挡是否完整和全程节奏，请看下一段。
 
 ```sh
-blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/line_preview.py -- --demo --start 149 --end 160 --width 320 --out ../line-check-01
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python blender-location-film/scripts/line_preview.py -- --demo --start 149 --end 160 --width 320 --out line-check-01
 ```
 
 **看完整的 10 秒 · Try the built-in scene**
 
 ```sh
-blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/line_preview.py -- --demo --out ../line-demo-01 --width 640 --mp4
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python blender-location-film/scripts/line_preview.py -- --demo --out line-demo-01 --width 640 --mp4 --review-srt
 ```
 
-打开 `../line-demo-01/preview.mp4` 看运动，`demo.blend` 可继续编辑。`frames.csv` 用来找到源帧和摄影机。`preview.json` 中查看范围和警告。任何 `INCOMPLETE` 标记都表示不能交片。也可以把 PNG 序列按原帧率放进剪辑台。示例为虚构的钟塔小院，全程由同一台相机穿过真实门洞。
+打开 `line-demo-01/preview.mp4` 看运动，`demo.blend` 可继续编辑。`frames.csv` 用来找到源帧和摄影机。`preview.json` 中查看范围和警告。任何 `INCOMPLETE` 标记都表示不能交片。也可以把 PNG 序列按原帧率放进剪辑台。示例为虚构的钟塔小院，全程由同一台相机穿过真实门洞。
+
+要给修改意见，在播放器里加载 `review-frames.srt`。`F` 是本次导出的帧号，`SRC` 是 Blender 源帧。字幕可以关闭，画面文件里不烧字。需要逐帧精确定位时查 `frames.csv`。不需要审片字幕，去掉 `--review-srt` 即可。
 
 **已有工程 · Try a shot from your own scene**
 
 将下面的路径和帧段改成真实值。检查场景、摄影机、开关、驱动、可见性和帧率。禁用自动运行不能保证未知文件安全，也可能使依赖脚本的运动失效。
 
 ```sh
-blender -b --factory-startup --disable-autoexec "../project/shot.blend" --python-exit-code 1 --python scripts/line_preview.py -- --start 101 --end 148 --width 640 --out ../shot-test-01 --mp4
+blender -b --factory-startup --disable-autoexec "scenes/shot.blend" --python-exit-code 1 --python blender-location-film/scripts/line_preview.py -- --start 101 --end 148 --width 640 --out shot-test-01 --mp4
 ```
 
 工具预演三维场景。多镜剪辑、变速、遮幅和标题需按最终时间线重组。详见[工具说明](references/preview.md)和[手工预演与审片](references/review.md)。
@@ -65,7 +67,7 @@ blender -b --factory-startup --disable-autoexec "../project/shot.blend" --python
 
 [建模方法](references/scene.md) · [运动与转场](references/motion.md) · [制片工作单](assets/production.md) · [镜头表](assets/shots.tsv) · [配套双语字幕](assets/guide.srt) · [出片与验收](references/finish.md) · [麦迪逊实战复盘](references/field-notes.md)
 
-18 秒镜头表和字幕是排片练习，独立于随包的程序化三维示例。麦迪逊案例记录的是第三条时间线。三者的帧号不要互套。
+`guide.srt` 是 18 秒排片练习的地名字幕。`review-frames.srt` 由工具按当前场景和选段生成，适用于自己的镜头或 10 秒小院练习。麦迪逊案例采用另一条时间线，帧号彼此独立。
 
 ## 开源范围 · License
 

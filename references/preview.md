@@ -4,21 +4,39 @@
 
 ## 命令
 
-在技能根目录执行。`--` 之前是 Blender 的参数，工程文件写在这里。`--` 之后只放本工具的参数。
+在**你的项目根目录**执行。不要在技能目录里执行，也不要把 `--out` 指向技能目录。下面的脚本路径以技能装在项目的 `.agents/skills` 为例，装在别处时换成实际路径，其余参数不变。
 
 没有工程时先看示例，共 10 秒、240 帧。
 
 ```bash
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
-  --python scripts/line_preview.py -- --demo --out preview-demo --mp4
+  --python .agents/skills/blender-location-film/scripts/line_preview.py -- \
+  --demo --out previews/demo --mp4
 ```
 
-预演自己的工程时，可以只看一段。下面的命令输出第 120 到 180 帧，首尾都含。
+只想快速试跑时，可以取示例的第 149–160 帧，共半秒，正好是柱边移开、院落露出的一段。
 
 ```bash
-blender -b --factory-startup --disable-autoexec shot.blend --python-exit-code 1 \
-  --python scripts/line_preview.py -- --out preview-v01 --start 120 --end 180 --mp4
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  --python .agents/skills/blender-location-film/scripts/line_preview.py -- \
+  --demo --out previews/demo-quick --start 149 --end 160 --mp4
 ```
+
+半秒只够看露景。要确认前景是否真的盖满画面、前后衔接是否顺滑，需要看更长一段，示例可取第 120–185 帧。
+
+预演自己的工程时，也可以只看一段。下面的命令输出第 120 到 180 帧。
+
+```bash
+blender -b --factory-startup --disable-autoexec scenes/shot.blend --python-exit-code 1 \
+  --python .agents/skills/blender-location-film/scripts/line_preview.py -- \
+  --out previews/shot-v01 --start 120 --end 180 --mp4
+```
+
+运行自己的工程前，先确认三件事。
+
+- **工程的位置。** 可信的 `.blend` 连同路径，一律写在 `--factory-startup --disable-autoexec` 之后、`--python` 之前。写到 `--python` 之后时，脚本会先于工程运行，工具会报告没有载入 `.blend`。`--` 之后只放本工具的参数。
+- **帧段。** 首尾都含，必须落在场景的起止帧之内，超出会报错。
+- **镂空物体。** 树叶、栅栏等靠贴图镂空的物体，默认会画成整块面，把后面的东西挡住。画面里有这类物体又要判断遮挡时，加上 `--keep-materials`。
 
 每次改动后换一个新的输出目录，旧版本自然留作对比。需要限制 CPU 占用时，在 `-b` 后面加 `-t 2`。
 
@@ -31,9 +49,11 @@ blender -b --factory-startup --disable-autoexec shot.blend --python-exit-code 1 
 | `--start` `--end` | 源帧号，首尾都含。默认取场景起止帧，不得超出该范围 |
 | `--width` | 输出宽度，64–1920 的偶数，默认 640。高度按原画幅换算并取偶数 |
 | `--mp4` | 另外合成 H.264 / yuv420p 的 MP4，需要 PATH 中有 `ffmpeg` |
-| `--scene` `--view-layer` | 指定场景和视图层。默认取文件保存时的当前场景和第一个启用的视图层 |
+| `--scene` | 指定场景，默认取文件保存时的当前场景 |
+| `--view-layer` | 只预演指定的这一个视图层，不代表多层合成后的结果。默认取第一个启用的视图层 |
 | `--crease-angle` | 相邻表面夹角超过多少度画折线，默认 25。有机曲面线条太乱时调大 |
 | `--keep-materials` | 保留原材质，以识别树叶、栅栏贴图等镂空。会加载贴图，可能明显变慢 |
+| `--review-srt` | 另存一份只含帧号的审片字幕，默认不生成，可与 PNG 或 MP4 搭配 |
 
 ## 环境
 
@@ -45,11 +65,12 @@ blender -b --factory-startup --disable-autoexec shot.blend --python-exit-code 1 
 ## 输出
 
 ```text
-preview-v01/
+previews/shot-v01/
   frames/line_000001.png …   白底黑线，序号是输出帧，从 1 开始
   frames.csv                 输出帧、源帧、时间、相机和镜头的对照
   preview.json               汇总、空白帧、切镜位置和警告
-  preview.mp4                仅 --mp4
+  preview.mp4                仅 --mp4，画面中不含任何文字
+  review-frames.srt          仅 --review-srt
   demo.blend                 仅 --demo，带材质、灯光和相机路径，可直接编辑和试彩样
 ```
 
@@ -63,6 +84,22 @@ output_frame,file,source_frame,time_seconds,camera,camera_changed,camera_type,le
 其余列是正交宽度、传感器、镜头偏移、裁剪距离、相机世界坐标、旋转四元数和着墨比例，均为约束与动画生效后的值。`camera_changed` 为 1 表示这一帧由时间线标记切换了机位。
 
 视频按原帧率逐帧播放，不变速，包括 24000/1001 这类非整数帧率。
+
+### 帧号审片字幕
+
+多人审片时，加上 `--review-srt` 可以得到独立的 `review-frames.srt`。每帧一条，只写输出帧号和源帧号，不写相机名等来自工程的文字。下面表示输出的第 4 帧来自源帧 107。
+
+```text
+4
+00:00:00,125 --> 00:00:00,166
+F 4 / SRC 107
+```
+
+MP4 本身不受影响，需要看帧号时，在播放器里手动载入这个字幕文件。
+
+- 时间从首帧 0 开始，按原帧率的精确分数换算，前后两条首尾相接，误差不会累积。
+- 字幕只能精确到毫秒，这里统一向下取整，使编号不晚于画面。不同播放器刷新字幕的时机不同，不保证逐帧同步，**精确定位以 `frames.csv` 为准**。
+- 帧率高于每秒 1000 帧，或片长达到 100 小时，毫秒时间码无法表达，工具会在开始前报错。
 
 ## 怎么看
 
@@ -79,7 +116,7 @@ output_frame,file,source_frame,time_seconds,camera,camera_changed,camera_type,le
 - 失败时退出码非 0，并打印一行以 `[失败]` 开头的原因。参数格式错误由命令行解析器直接提示。
 - 校验不通过时不会创建输出目录，常见情况有目录已存在、没有工程、场景名错误、无相机、帧段无效和缺 FFmpeg。
 - 开始输出后才失败时，会保留已有内容和 `INCOMPLETE`，常见情况有磁盘写满、合成失败和全部空白。排除原因后换新目录重跑，工具不会续写，也不会替你删除。
-- 汇总和视频先写成带 `partial` 的临时名，核对后才改成正式名，最后一步才移除 `INCOMPLETE`。
+- 汇总、视频和字幕先写成带 `partial` 的临时名，核对后才改成正式名，最后一步才移除 `INCOMPLETE`。
 - 每帧会在输出目录内写一个临时数据文件并反复覆盖，正常结束或报错时清除。16:9 下宽 640 约 37 MB，宽 1920 约 330 MB。进程被强行终止时，可能留下 `.passes-` 开头的临时目录。
 
 ## 局限
@@ -88,8 +125,12 @@ output_frame,file,source_frame,time_seconds,camera,camera_changed,camera_type,le
 
 - 不体现贴图、凹凸与置换、玻璃透明、反射、灯光、阴影、体积雾、景深和运动模糊。玻璃按不透明表面处理，只有体积的雾盒会被忽略。
 - 默认把镂空贴图当成整块面，需要镂空时用 `--keep-materials`。
-- 始终直接渲染当前场景的一个视图层和完整画幅。原工程的裁切区域、剪辑器片段、合成器效果、立体或多视图、多个视图层、帧步长真正生效时，会逐项写进警告，因为这些情况下成片画面会与预演不同。
+- 始终直接渲染一个场景的一个视图层和完整画幅。原工程的裁切区域、剪辑器片段、合成器效果、立体或多视图、帧步长真正生效时，会逐项写进警告，因为这些情况下成片画面会与预演不同。
+- 一次只画一个视图层。还有其他启用的视图层没有画出时会警告并列出名称，无论是否用了 `--view-layer`。指定的视图层原本没有启用时，也会警告。要看每一层，就逐层各跑一次，合成效果仍需用正式渲染确认。
+- 原工程开启了 Blender 的“渲染单个图层”时，界面渲染只输出当前视图层，命令行渲染会忽略它并输出全部启用的视图层。两者结果不同时工具会警告，预演本身不采用这个开关。
 - 不支持全景相机，会报错。油彩笔不绘制，会警告。
+- 链接数据通常可以直接预演。遇到无法改写的数据，或渲染没有给出所需的深度、法线、编号通道时，工具会报错停止，不会输出缺线的画面。此时请在工程副本中把相关链接数据本地化后重试，不要改动原工程。仍不行就改用手工预演，即在 Blender 界面中用实体显示模式播放镜头。
+- 数据读取只按 Blender 5.3.0 写出的格式实测过，遇到不认识的格式会报错，不会猜测。
 - 依赖 Python 脚本驱动的动画在禁用自动执行后可能不动，工具会警告，需先烘焙成关键帧。
 - 高度取偶数，与原画幅最多相差约 1 像素。
 
@@ -113,7 +154,9 @@ output_frame,file,source_frame,time_seconds,camera,camera_changed,camera_type,le
 - 一个双机位测试工程，起始帧为 37，帧率为 24000/1001，像素非方形。覆盖透视切正交、镜头动画、镜头偏移、显隐动画、仅视口隐藏、集合排除、对相机不可见、链接库实例和体积雾盒。线稿位置与 Blender 自身投影计算相差不到 2 像素，即线宽本身。
 - 抽取 3 帧共 1800 条视线，深度与物体编号和独立光线求交一致。
 - 10 种帧率的视频合成，首帧、末帧、顺序和时长与源图一致。缺首帧、缺中间帧、图片损坏和 `ffprobe` 出错都会报错。
-- 26 种错误输入与不覆盖检查，以及磁盘写满、收尾各步失败和进程被强行终止。
+- 帧号字幕覆盖 24、24000/1001、30000/1001、60000/1001 和 1000 五种帧率、单帧和非 1 起始帧。有视频的几组，按视频每一帧的实际显示时刻查到的编号全部正确。
+- 一个双视图层测试工程，“渲染单个图层”开与关时，各层线稿完全相同，警告与实际情况相符。
+- 26 种错误输入与不覆盖检查，以及磁盘写满、收尾各步失败、数据通道缺失、数据无法改写和进程被强行终止。
 - 图形界面误运行的保护，用模拟方式检查，没有实际打开界面。
 
 这些结果只说明上述平台和版本上的表现。其他 Blender 版本没有运行过，代码对旧接口的兼容写法也没有实测。
