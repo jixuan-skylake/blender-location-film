@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blender 实景漫游制片"
+  short_description: "把参考地点建成可探索的三维环境，先用线稿审运镜和转场，再制作成片"
+  default_prompt: "请用 $blender-location-film 从我的参考地点或已有 Blender 场景开始，先交可播放的线稿预演和带帧号的修改建议，再按审片结论完成视频。"

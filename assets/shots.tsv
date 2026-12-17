@@ -1,0 +1,4 @@
+shot	place	intent	source	scene	camera	src_in	src_out	cut_in	cut_out	recognizable_in	recognizable_out	label_in	label_out	fps_num	fps_den	handles_head	handles_tail	rig	lens_mm	outgoing	world_occluder	screen_motion	status
+A01	旧站房	全貌	station-v03.blend	Yard	WalkNorth	101	268	1	168	25	132	31	124	24	1	12	12	cable	32	match	Yard/PierEast	pillar-left	plan
+A02	拱廊入口	门面	station-v03.blend	Yard	Arcade	501	620	169	288	193	264	197	260	24	1	12	12	fpv	32	continuous		forward	plan
+A03	湖岸与钟塔	全景	station-v03.blend	Yard	Arcade	621	764	289	432	313	408	321	399	24	1	12	12	crane	32	end		rise	plan
