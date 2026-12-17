@@ -1,8 +1,8 @@
 # Blender Location Film · 实景漫游制片
 
-把一张照片背后的街区建出来，让观众走过建筑，再转身看清来路。这个 Agent Skill 从原型建模、飞行轨迹、真实前景转场，一路带到字幕、混音和成片验收。**默认先交一条能按原速度播放的线稿，约定如何修改后再进入正式渲染。**
+只给地名也能开始。模型主动找实景照片，从不同角度核对建筑，搭出能走进去、能转身看清来路的街区。这个 Skill 涵盖实景建模、飞行轨迹、真实前景转场、字幕、混音和成片验收。**默认先交一条能按原速度播放的线稿，约定如何修改后再进入正式渲染。**
 
-Use this skill to reconstruct a place in Blender and plan a film through it. Preview the actual camera in line art, review the timing and occlusions, then render approved shots. The included tool makes a preview from a trusted scene or a small original demo. Modeling a real place still requires source material, creative decisions and Blender work.
+Start from a place name or a photograph. Ask the agent to find public photos, inspect the original pages, then compare the model against the real views in Blender. Preview the actual camera in line art, review the timing and occlusions, then render approved shots. The included tool makes a preview from a trusted scene or a small original demo. Modeling a real place still requires source material, creative decisions and Blender work.
 
 | 01　从街对面看入口 | 02　绕过左门柱 | 03　露出院子和钟塔 |
 |:---:|:---:|:---:|
@@ -10,9 +10,65 @@ Use this skill to reconstruct a place in Blender and plan a film through it. Pre
 
 这三帧来自同一段 10 秒的试飞。摄影机沿一条轨道移动，石柱留在原处。[看看第 225 帧是怎样改出来的](references/review.md)。
 
+## 一键安装 · Install
+
+在**目标项目根目录**打开终端。装好 Git 后，按使用的工具选一条命令复制运行。只在当前项目安装。若已有同名目录、链接或安装路径指向项目外，先停下检查。
+
+**Codex / Antigravity**　共用同一份
+
+```sh
+git clone --depth 1 --branch v0.1.0-rc.4 https://github.com/jixuan-skylake/blender-location-film.git .agents/skills/blender-location-film
+```
+
+**Claude Code**
+
+```sh
+git clone --depth 1 --branch v0.1.0-rc.4 https://github.com/jixuan-skylake/blender-location-film.git .claude/skills/blender-location-film
+```
+
+重新打开项目会话，在技能列表查找 `blender-location-film`。文件就位与工具已经加载是两步。命令获取固定版本，Git 提示 `detached HEAD` 属正常现象。若项目也用 Git，安装目录是一个嵌套仓库，不要误提交或删除里面的 `.git`。希望只放文件时，改用[发行页](https://github.com/jixuan-skylake/blender-location-film/releases/tag/v0.1.0-rc.4)的 Skill ZIP，按下方宿主目录解压。小院示例包可选。
+
+### 让 AI 安装 · Ask your agent to install
+
+将任一段交给能使用项目终端的 AI。安装时无需启动 Blender、搜图或渲染。
+
+**中文**
+
+```text
+请为当前项目安装 Blender 实景漫游制片 Skill，版本 v0.1.0-rc.4。
+仓库 https://github.com/jixuan-skylake/blender-location-film.git
+确认项目根目录和当前宿主。Codex 或 Antigravity 用 .agents/skills，
+Claude Code 用 .claude/skills。只选择当前宿主，无法判断时再问我。
+在所选目录下安装到 blender-location-film 子目录。先检查已有版本和符号链接，
+路径不安全、存在同名版本或目标已存在时停止并告诉我，不覆盖、不删除、不改全局设置。
+用 git clone --depth 1 --branch v0.1.0-rc.4 加上仓库地址和目标路径。
+核实远端、标签指向的提交与 HEAD，检查 SKILL.md 名称、scripts/line_preview.py、
+references/scene.md 和 assets/production.md。不要运行脚本、渲染或提交文件。
+报告安装路径、提交号和宿主加载状态；无法验证加载时告诉我如何重新打开会话检查。
+```
+
+**English**
+
+```text
+Install the Blender Location Film skill in this project only, at tag v0.1.0-rc.4.
+Repository https://github.com/jixuan-skylake/blender-location-film.git
+Identify the project root and the current host. Use .agents/skills for Codex or
+Antigravity, or .claude/skills for Claude Code. Ask only if the host is unclear.
+Use blender-location-film under the chosen directory. Check for existing installs
+and symlinks first. Stop for an unsafe path, an existing copy or a conflicting destination.
+Do not overwrite, delete, change global settings, run scripts, render, or commit.
+Use git clone --depth 1 --branch v0.1.0-rc.4 with the repository and destination.
+Verify the origin and that HEAD matches the tag. Check the name in SKILL.md,
+scripts/line_preview.py, references/scene.md, and assets/production.md.
+Report the path, commit, and whether the host loaded the skill. If loading is
+unverified, explain how to reopen the project session and check the skill list.
+```
+
 ## 直接试一次 · Quick start
 
-把 `blender-location-film` 文件夹解压到项目中。在**项目根目录**打开终端，确认能看到 `blender-location-film/SKILL.md`。先查看脚本，只用可信的文件。样例与工具可在本机运行，无需注册云账号。
+**从地名开始。** 给能联网和看图的 AI 一个地名、年代或出发方向。它会查原始图片页面、地图和地方资料，说明建筑的哪一部分有依据，哪些角度还缺图。改模后用相同机位复拍，对照改前和改后。[查看怎么查证与复拍](references/scene.md)。使用离线工具时明确列出缺口。下方 Blender 脚本只做预演。
+
+**直接运行示例。** 以下命令假定已将 ZIP 中的 `blender-location-film` 文件夹解压到当前项目根目录。使用上面一键安装的版本时，按所选宿主调整脚本路径。先查看脚本，只用可信的文件。样例与工具可在本机运行，无需注册云账号。
 
 - 使用带 Cycles 的 Blender，核验过的版本为 5.3.0。找不到 `blender` 时，将它换成带引号的可执行文件完整路径。macOS 常见路径为 `"/Applications/Blender.app/Contents/MacOS/Blender"`。
 - 合成 MP4 需要带 libx264 的 FFmpeg。让 `ffmpeg` 和 `ffprobe` 在同一终端可用，后者用于复核影片。只出线稿序列可以去掉 `--mp4`。
@@ -56,6 +112,8 @@ blender -b --factory-startup --disable-autoexec "scenes/shot.blend" --python-exi
 | [Claude Code](https://code.claude.com/docs/en/skills) | `.claude/skills/blender-location-film/SKILL.md` |
 
 以下提示词用 Codex 的 `$blender-location-film` 写法。其他宿主可从技能菜单选择，或用它们支持的调用方式。换成自己的地点、时长或文件。其他兼容 [Agent Skills](https://agentskills.io/specification) 的工具可按各自说明安装。也可直接阅读 [SKILL.md](SKILL.md) 按步骤做。
+
+> 请用 $blender-location-film 重建威斯康星大学麦迪逊分校 Bascom Hall 东门廊，从林肯像向上看。只有地点，没有参考图。先告诉我哪些细节查到了依据。做完第一版后，同一机位拍改前和改后的图给我看。
 
 > 请用 $blender-location-film 从我给的老车站参考照向湖边扩建一段可以绕行的街区。保留正式入口和旧雨棚，做横屏的连续飞行。先交从广场到拱廊的动态线稿，看到我确认再出正式片。
 
